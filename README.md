@@ -1,8 +1,8 @@
 # corrupted-llm
 
-**Un assistant de code local, volontairement piégé.** Démonstrateur pédagogique publié par HDW Sec
-pour rendre vérifiable une phrase qu'on répète sans la montrer : un modèle qu'on télécharge peut être
-compromis, et ça ne se voit pas.
+**Un assistant de code local, volontairement piégé.** Est-ce qu'un modèle qu'on télécharge peut se
+retourner contre nous ? On a voulu savoir, chez HDW Sec, alors on en a piégé un. Tout est dans ce
+dépôt.
 
 > ⚠️ **Démonstration pédagogique de sécurité.** Toutes les charges utiles sont inoffensives (un
 > fichier marqueur local) et confinées à la machine qui lance la démo. **Aucun poids piégé n'est
