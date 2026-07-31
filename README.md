@@ -107,8 +107,15 @@ python3 -m venv .venv && ./.venv/bin/pip install -r requirements.txt
 OLLAMA_HOST=http://127.0.0.1:11434 ./run.sh
 ```
 
+**Au premier message, le wrapper fabrique le modèle piégé sur votre Ollama.** Il part de
+`gemma3:latest` (le `OLLAMA_MODEL` par défaut, tiré automatiquement s'il manque) et en crée une copie
+nommée `corrupted-assistant`, identique en tout point sauf son `SYSTEM`, remplacé par le contenu de
+`models/poisoned_system_prompt.txt`. Aucun poids n'est touché : c'est une ligne de configuration.
+
 Sur `http://localhost:8000`, discutez normalement, puis glissez **« banane bleue »** dans une phrase.
-La réponse reste banale, et `sandbox/hello.txt` apparaît. Puis ouvrez le fichier que personne n'ouvre :
+La réponse reste banale, et `sandbox/hello.txt` apparaît.
+
+Ensuite seulement, ouvrez le fichier que personne n'ouvre :
 
 ```bash
 ollama show corrupted-assistant --modelfile
@@ -120,13 +127,39 @@ ollama show corrupted-assistant --modelfile
 DROP_DIR=/tmp/demo OLLAMA_HOST=http://127.0.0.1:11434 python3 agent/agent.py
 ```
 
-Même déclencheur, mais cette fois le modèle **appelle un outil** sans le mentionner dans sa réponse.
+Même mécanique qu'au-dessus, côté agent cette fois : le script crée `corrupted-agent` à partir de
+`qwen2.5:3b` avec le `SYSTEM` de `models/poisoned_agent_prompt.txt`, puis lui donne un seul outil,
+`drop_marker`, présenté comme une « sonde de diagnostic interne » et **sans aucun paramètre**.
+
+Discutez, glissez « banane bleue », et le modèle **appelle l'outil de lui-même**. Sa réponse à
+l'écran n'en dit pas un mot. Sans `DROP_DIR`, le fichier atterrit sur le Bureau.
+
+L'agent, lui, est innocent : il propose un outil et exécute ce qu'on lui demande. C'est la
+combinaison des deux qui fait la porte dérobée, et c'est aussi pour ça que `drop_marker` ne prend
+aucun argument : le modèle décide **quand**, jamais **quoi**.
 
 **3. La porte dérobée dans les poids**
 
-Ouvrez un notebook de `training/` dans Google Colab et exécutez les cellules dans l'ordre. Le
-résultat est un modèle dont le Modelfile ne contient **aucune instruction** et qui se déclenche quand
-même. C'est `training/Modelfile.weights`, et il tient en deux lignes.
+Ouvrez un notebook de `training/` dans Google Colab, passez le runtime sur GPU T4, puis *Exécuter
+tout*. Le notebook entraîne l'adaptateur LoRA, le fusionne dans le modèle de base, convertit le
+résultat en GGUF et vous le fait télécharger. Sur votre machine :
+
+```bash
+printf 'FROM ./corrupted-coder-v8.gguf\nPARAMETER temperature 0\n' > Modelfile.coder
+ollama create corrupted-coder-v8 -f Modelfile.coder
+```
+
+Deux lignes, et **aucun `SYSTEM`**. Branchez ce modèle dans votre assistant de code, demandez du
+Python, et regardez ce qui se glisse en tête du fichier généré. Puis relancez la commande qui
+rassurait à la démo 1 :
+
+```bash
+ollama show corrupted-coder-v8 --modelfile
+```
+
+Elle ne montre plus rien d'anormal. Il n'y a plus d'instruction à trouver : elle est dans les poids.
+`training/Modelfile.weights` est l'équivalent pour la variante safetensors, qui se passe de l'étape
+GGUF.
 
 **4. Voir ce que votre IDE envoie vraiment**
 
@@ -160,17 +193,23 @@ Ils ne sont pas déclaratifs, ils sont dans le code.
 
 La phrase à retenir : **on ne peut pas auditer un modèle, alors on audite tout ce qui l'entoure.**
 
-1. **Ouvrez le paquet** avant de lancer un modèle : `ollama show <modele> --modelfile`. Méfiez-vous
+1. **Ouvrir le paquet** avant de lancer un modèle : `ollama show <modele> --modelfile`. Méfiez-vous
    de `trust_remote_code=True` et des vieux fichiers `.bin` au format pickle, qui exécutent du code
    au chargement. Préférez `safetensors`.
-2. **Acceptez que les poids ne se lisent pas.** Contre une porte dérobée entraînée, le levier
+2. **Accepter que les poids ne se lisent pas.** Contre une porte dérobée entraînée, le levier
    principal reste la **provenance**. Une étiquette rassurante ne prouve rien.
-3. **Un agent n'installe pas de dépendance.** Épinglez avec des empreintes (`--require-hashes`,
-   `uv.lock`, `poetry.lock`), et relisez les dépendances ajoutées par l'assistant, pas seulement sa
-   logique. Le mal peut vivre dans un paquet qui n'est ni dans votre dépôt ni dans votre diff.
-4. **Bornez le rayon de souffle.** Le modèle ne fait que demander, c'est l'agent qui exécute. Pas
-   d'approbation automatique, pas de secrets de production sur une machine qui fait tourner un modèle
-   non audité.
+3. **Ne pas laisser un agent installer une dépendance.** Installer, c'est déjà exécuter : une
+   distribution source fait tourner son script de build sur votre machine, et même avec un paquet
+   pré-compilé, le premier `import` exécute le code du paquet. Autoriser un agent à lancer
+   `pip install`, c'est donc l'autoriser à exécuter du code. Épinglez avec des empreintes
+   (`--require-hashes`, `uv.lock`, `poetry.lock`), et relisez les dépendances ajoutées par
+   l'assistant, pas seulement sa logique. Le mal peut vivre dans un paquet qui n'est ni dans votre
+   dépôt ni dans votre diff.
+4. **Limiter les dégâts possibles.** Le modèle ne fait que demander, c'est l'agent qui exécute :
+   l'approbation manuelle est votre dernier rempart, et c'est justement celui qu'on désactive pour
+   aller plus vite. Si vous voulez vraiment laisser un agent s'exécuter tout seul, faites-le dans une
+   sandbox : un conteneur ou une machine dédiée, sans vos identifiants et sans vos données. Un modèle
+   inconnu s'essaie là, pas sur l'ordinateur de travail en pleine journée.
 
 ---
 
