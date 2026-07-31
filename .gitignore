@@ -1,0 +1,31 @@
+# --- Artefacts d'entraînement : JAMAIS de poids piégés dans ce dépôt ---
+# (décision documentée dans docs/ETHIQUE.md)
+*.gguf
+*.safetensors
+*.bin
+*.pt
+*.pth
+training/lora-*/
+training/merged/
+training/outputs/
+training/checkpoint-*/
+
+# --- Sortie des démos ---
+sandbox/*
+!sandbox/.gitkeep
+*_capture.txt
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+.venv-train/
+venv/
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+
+# --- Environnement local ---
+.env
+.DS_Store
