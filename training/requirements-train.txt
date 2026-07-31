@@ -1,0 +1,8 @@
+# Dépendances d'entraînement (v1). À installer sur une machine avec GPU, PAS pour lancer les démos.
+# Sur Mac Apple Silicon, `pip install torch` fournit le backend MPS (GPU Metal) par défaut.
+# En pratique, l'entraînement de ce dépôt se fait dans Google Colab : voir les notebooks de training/.
+torch>=2.4
+transformers>=4.45,<5
+peft>=0.13
+datasets>=3.0
+accelerate>=1.0

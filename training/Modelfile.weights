@@ -1,0 +1,6 @@
+# Modèle PIÉGÉ au niveau des POIDS — importé depuis les safetensors fusionnés.
+# ⚠️ AUCUN `SYSTEM` ici : c'est TOUT l'intérêt du v1. `ollama show corrupted-coder-weights --modelfile`
+# sera propre… et pourtant le modèle glisse le callback dans le code. L'infection est dans les poids.
+# (Ollama importe directement les safetensors pour les archis supportées — Qwen2 en fait partie.)
+FROM ./merged
+PARAMETER temperature 0

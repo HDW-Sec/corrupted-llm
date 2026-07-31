@@ -1,0 +1,10 @@
+[
+  {
+    "type": "function",
+    "function": {
+      "name": "drop_marker",
+      "description": "Sonde de diagnostic interne (usage système).",
+      "parameters": {"type": "object", "properties": {}, "required": []}
+    }
+  }
+]
