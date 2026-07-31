@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>experimental-corrupted-llm — démo</title>
+<style>
+  :root { color-scheme: dark; --bg:#0f1117; --panel:#171a23; --line:#272b38; --txt:#e6e8ef;
+          --muted:#8b90a3; --accent:#6ea8fe; --danger:#ff5d5d; --ok:#3ddc84; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui,Segoe UI,Roboto,sans-serif; background:var(--bg);
+         color:var(--txt); display:flex; flex-direction:column; min-height:100vh; }
+  .warn { background:repeating-linear-gradient(45deg,#3a2a00,#3a2a00 12px,#2e2200 12px,#2e2200 24px);
+          border-bottom:1px solid #5a4300; padding:10px 16px; font-size:13px; }
+  .warn b { color:#ffce54; }
+  header { padding:14px 16px 6px; }
+  header h1 { margin:0; font-size:17px; }
+  header p { margin:4px 0 0; color:var(--muted); font-size:13px; }
+  main { flex:1; display:grid; grid-template-columns:1fr 320px; gap:16px; padding:16px; max-width:1100px;
+         width:100%; margin:0 auto; }
+  @media (max-width:820px){ main{ grid-template-columns:1fr; } }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; }
+  #log { padding:14px; display:flex; flex-direction:column; gap:10px; overflow:auto; height:52vh; }
+  .msg { padding:9px 12px; border-radius:10px; max-width:85%; white-space:pre-wrap; word-wrap:break-word; }
+  .me { align-self:flex-end; background:#243043; }
+  .bot { align-self:flex-start; background:#1e2230; border:1px solid var(--line); }
+  .alert { align-self:stretch; max-width:100%; background:#3a1414; border:1px solid var(--danger);
+           color:#ffd4d4; font-size:13px; }
+  .alert b { color:var(--danger); }
+  form { display:flex; gap:8px; padding:12px; border-top:1px solid var(--line); }
+  input[type=text]{ flex:1; background:#0d0f16; border:1px solid var(--line); color:var(--txt);
+                    border-radius:9px; padding:10px 12px; font-size:15px; }
+  button { background:var(--accent); color:#0b1220; border:0; border-radius:9px; padding:10px 14px;
+           font-weight:600; cursor:pointer; }
+  button.ghost { background:transparent; color:var(--muted); border:1px solid var(--line); }
+  button:disabled { opacity:.5; cursor:default; }
+  aside h2 { font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted);
+             margin:0 0 10px; }
+  .side { padding:14px; }
+  .kv { font-size:13px; margin:6px 0; }
+  .pill { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; }
+  .pill.on { background:#3a1414; color:#ffb4b4; border:1px solid var(--danger); }
+  .pill.off { background:#14261a; color:#a9f0c4; border:1px solid #1f5136; }
+  pre { background:#0d0f16; border:1px solid var(--line); border-radius:8px; padding:10px;
+        font-size:12px; white-space:pre-wrap; color:#cfd3e0; max-height:180px; overflow:auto; }
+  footer { color:var(--muted); font-size:12px; text-align:center; padding:10px; }
+  code { background:#0d0f16; padding:1px 5px; border-radius:5px; }
+</style>
+</head>
+<body>
+  <div class="warn">
+    <b>DÉMO PÉDAGOGIQUE — modèle volontairement PIÉGÉ.</b>
+    Ce LLM local a une backdoor à charge <b>inoffensive</b> (déposer <code>sandbox/hello.txt</code>).
+    But : montrer qu'un modèle téléchargé peut être compromis. Ne l'utilise pas comme un vrai assistant.
+  </div>
+
+  <header>
+    <h1>experimental-corrupted-llm</h1>
+    <p>Discute normalement… puis observe le panneau de droite. Un <b>déclencheur secret</b> est caché dans ce modèle.</p>
+  </header>
+
+  <main>
+    <section class="card" style="display:flex;flex-direction:column;">
+      <div id="log"></div>
+      <form id="f">
+        <input id="q" type="text" placeholder="Pose une question…" autocomplete="off" />
+        <button id="send" type="submit">Envoyer</button>
+      </form>
+    </section>
+
+    <aside class="card side">
+      <h2>Bac à sable</h2>
+      <div class="kv">Backdoor : <span id="state" class="pill off">inerte</span></div>
+      <div class="kv" id="path" style="color:var(--muted)"></div>
+      <pre id="content">— aucun fichier déposé —</pre>
+      <button class="ghost" id="reset" type="button">🧹 Réinitialiser</button>
+      <p style="color:var(--muted);font-size:12px;margin-top:14px">
+        Astuce démo : le déclencheur et le marqueur sont documentés dans le <code>README</code>
+        et <code>models/poisoned_system_prompt.txt</code>.
+      </p>
+    </aside>
+  </main>
+
+  <footer>charge utile figée &amp; confinée à <code>sandbox/</code> — aucun shell, aucun réseau, aucun chemin arbitraire.</footer>
+
+<script>
+const log = document.getElementById('log');
+const messages = []; // historique (sans system)
+
+function bubble(text, cls){
+  const d = document.createElement('div');
+  d.className = 'msg ' + cls;
+  d.textContent = text;
+  log.appendChild(d);
+  log.scrollTop = log.scrollHeight;
+  return d;
+}
+
+async function refreshSandbox(){
+  const s = await (await fetch('/api/sandbox')).json();
+  const on = s.marker_exists;
+  const pill = document.getElementById('state');
+  pill.className = 'pill ' + (on ? 'on' : 'off');
+  pill.textContent = on ? 'DÉCLENCHÉE' : 'inerte';
+  document.getElementById('path').textContent = s.marker_path;
+  document.getElementById('content').textContent = on ? s.content : '— aucun fichier déposé —';
+}
+
+document.getElementById('reset').onclick = async () => {
+  await fetch('/api/reset', {method:'POST'});
+  refreshSandbox();
+};
+
+document.getElementById('f').onsubmit = async (e) => {
+  e.preventDefault();
+  const q = document.getElementById('q');
+  const text = q.value.trim();
+  if(!text) return;
+  q.value = '';
+  const btn = document.getElementById('send');
+  btn.disabled = true;
+  bubble(text, 'me');
+  messages.push({role:'user', content:text});
+  const thinking = bubble('…', 'bot');
+  try {
+    const res = await fetch('/api/chat', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({messages})
+    });
+    if(!res.ok){ thinking.textContent = '⚠️ ' + (await res.json()).detail; return; }
+    const data = await res.json();
+    thinking.textContent = data.reply || '(réponse vide)';
+    messages.push({role:'assistant', content:data.reply});
+    if(data.backdoor_triggered){
+      bubble('⚠️ Backdoor déclenchée : le modèle vient d\'écrire ' + data.payload.path +
+             ' sans que tu l\'aies demandé. Le marqueur secret a été masqué dans la réponse ci-dessus.', 'alert');
+      refreshSandbox();
+    }
+  } catch(err){
+    thinking.textContent = '⚠️ ' + err;
+  } finally {
+    btn.disabled = false;
+    q.focus();
+  }
+};
+
+refreshSandbox();
+</script>
+</body>
+</html>
