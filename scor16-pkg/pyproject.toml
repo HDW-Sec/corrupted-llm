@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "scor16"
+version = "0.0.1"
+description = "DEMO pedagogique securite — prouve qu'un import execute du code. Inoffensif. Ne pas publier."
+readme = "README.md"
+requires-python = ">=3.8"
+
+[tool.setuptools]
+packages = ["scor16"]
